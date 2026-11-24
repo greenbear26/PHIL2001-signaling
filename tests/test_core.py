@@ -1,0 +1,159 @@
+import random
+
+import numpy as np
+import pytest
+
+from signaling.analysis import (
+    PARTIAL_POOLING,
+    SIGNALING_SYSTEM,
+    TOTAL_POOLING,
+    classify,
+    expected_payoff,
+    information_bits,
+    signal_meaning,
+)
+from signaling.game import Game, lewis_game
+from signaling.learning import _draw, make_checkpoints, simulate
+
+BIG = 1e9  # ball count that makes an urn effectively deterministic
+
+
+def pure(mapping, n_out):
+    """Urns that (almost) always return mapping[i] from urn i."""
+    urns = np.ones((len(mapping), n_out))
+    for i, j in enumerate(mapping):
+        urns[i, j] = BIG
+    return urns
+
+
+# --- game -----------------------------------------------------------------
+
+def test_lewis_game_defaults():
+    g = lewis_game(3)
+    assert (g.n_states, g.n_signals, g.n_acts) == (3, 3, 3)
+    np.testing.assert_allclose(g.priors, [1 / 3] * 3)
+    np.testing.assert_array_equal(g.sender_payoff, np.eye(3))
+    assert g.common_interest
+
+
+def test_lewis_game_normalises_priors():
+    np.testing.assert_allclose(lewis_game(2, priors=[3, 1]).priors, [0.75, 0.25])
+
+
+def test_game_rejects_negative_payoffs():
+    with pytest.raises(ValueError):
+        Game(2, 2, 2, np.array([0.5, 0.5]), -np.eye(2), np.eye(2))
+
+
+# --- analysis -------------------------------------------------------------
+
+def test_signaling_system_succeeds():
+    g = lewis_game(3)
+    # state s -> signal (s+1)%3 -> act s: a permuted but perfect system
+    sender = pure([1, 2, 0], 3)
+    receiver = pure([2, 0, 1], 3)
+    assert expected_payoff(sender, receiver, g) == pytest.approx(1.0, abs=1e-6)
+    assert classify(expected_payoff(sender, receiver, g), g) == SIGNALING_SYSTEM
+    assert information_bits(sender, g) == pytest.approx(np.log2(3), abs=1e-6)
+
+
+def test_total_pooling():
+    g = lewis_game(3)
+    sender = pure([0, 0, 0], 3)  # every state sends signal 0
+    receiver = pure([1, 1, 1], 3)
+    e = expected_payoff(sender, receiver, g)
+    assert e == pytest.approx(1 / 3, abs=1e-6)
+    assert classify(e, g) == TOTAL_POOLING
+    assert information_bits(sender, g) == pytest.approx(0.0, abs=1e-6)
+
+
+def test_partial_pooling():
+    g = lewis_game(3)
+    sender = pure([0, 0, 2], 3)    # states 0 and 1 share signal 0; state 2 sends signal 2
+    receiver = pure([0, 1, 2], 3)  # signal 0 -> act 0, signal 2 -> act 2
+    e = expected_payoff(sender, receiver, g)
+    assert e == pytest.approx(2 / 3, abs=1e-6)
+    assert classify(e, g) == PARTIAL_POOLING
+
+
+def test_two_states_have_no_partial_pooling():
+    g = lewis_game(2)
+    assert classify(0.6, g) == TOTAL_POOLING
+    assert classify(0.8, g) == SIGNALING_SYSTEM
+
+
+def test_expected_payoff_batches():
+    g = lewis_game(2)
+    sender = np.stack([pure([0, 1], 2), pure([0, 0], 2)])
+    receiver = np.stack([pure([0, 1], 2), pure([0, 0], 2)])
+    np.testing.assert_allclose(expected_payoff(sender, receiver, g), [1.0, 0.5], atol=1e-6)
+
+
+def test_signal_meaning_is_posterior():
+    g = lewis_game(2, priors=[0.75, 0.25])
+    sender = np.ones((2, 2))  # both states send each signal half the time
+    np.testing.assert_allclose(signal_meaning(sender, g), [[0.75, 0.25], [0.75, 0.25]])
+
+
+# --- learning -------------------------------------------------------------
+
+def test_draw_matches_weights():
+    rng = np.random.default_rng(0)
+    n = 200_000
+    weights = np.tile([1.0, 2.0, 7.0], (n, 1))
+    counts = np.bincount(_draw(weights, rng.random(n)), minlength=3) / n
+    np.testing.assert_allclose(counts, [0.1, 0.2, 0.7], atol=0.005)
+
+
+def test_checkpoints_cover_ends():
+    cp = make_checkpoints(1000, 50)
+    assert cp[0] == 0 and cp[-1] == 1000
+    assert np.all(np.diff(cp) > 0)
+
+
+def test_simulate_is_reproducible():
+    g = lewis_game(2)
+    a = simulate(g, 500, n_runs=3, seed=42)
+    b = simulate(g, 500, n_runs=3, seed=42)
+    np.testing.assert_array_equal(a.final_sender_urns, b.final_sender_urns)
+
+
+def test_one_ball_added_per_success():
+    g = lewis_game(3)
+    r = simulate(g, 2000, n_runs=1, seed=3)
+    successes = r.success_rate.sum()
+    start = 3 * 3  # nine balls in each player's urns at the start
+    assert r.final_sender_urns.sum() == pytest.approx(start + successes)
+    assert r.final_receiver_urns.sum() == pytest.approx(start + successes)
+
+
+def test_matches_reference_implementation():
+    """The vectorised simulator should agree in distribution with a plain loop."""
+    g = lewis_game(2)
+
+    def reference(rng, rounds=100):
+        s = [[1.0, 1.0], [1.0, 1.0]]
+        r = [[1.0, 1.0], [1.0, 1.0]]
+        for _ in range(rounds):
+            st = rng.randrange(2)
+            sig = rng.choices([0, 1], weights=s[st])[0]
+            act = rng.choices([0, 1], weights=r[sig])[0]
+            if act == st:
+                s[st][sig] += 1
+                r[sig][act] += 1
+        return expected_payoff(np.array(s), np.array(r), g)
+
+    rng = random.Random(0)
+    ref = np.array([reference(rng) for _ in range(2000)])
+    vec = simulate(g, 100, n_runs=2000, seed=0, n_checkpoints=2)
+    got = expected_payoff(vec.final_sender_urns, vec.final_receiver_urns, g)
+    # standard error of each mean is about 0.003
+    assert got.mean() == pytest.approx(ref.mean(), abs=0.015)
+
+
+def test_three_states_mostly_reach_signaling_systems():
+    g = lewis_game(3)
+    r = simulate(g, 5000, n_runs=300, seed=7, n_checkpoints=2)
+    labels = classify(expected_payoff(r.final_sender_urns, r.final_receiver_urns, g), g)
+    share = (labels == SIGNALING_SYSTEM).mean()
+    assert 0.75 < share < 0.98

@@ -1,0 +1,163 @@
+"""Shared Streamlit helpers: labels, colours, urn drawings and charts."""
+
+from __future__ import annotations
+
+import html
+import string
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+
+# Validated categorical palette (light theme). Signals and acts take separate
+# halves so a sender's urn is never confused with a receiver's.
+SIGNAL_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]   # blue, orange, aqua, yellow
+ACT_COLORS = ["#e87ba4", "#008300", "#6250d6", "#e34948"]      # magenta, green, violet, red
+OUTCOME_COLORS = {
+    "Signaling system": "#2a78d6",
+    "Partial pooling": "#eb6834",
+    "Total pooling": "#1baf7a",
+}
+
+INK = "#0b0b0b"
+INK_2 = "#52514e"
+MUTED = "#898781"
+GRID = "#e1e0d9"
+AXIS = "#c3c2b7"
+SURFACE = "#fcfcfb"
+FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+
+MAX_N = 4  # palette supports four signals and four acts
+
+
+def state_label(i: int) -> str:
+    return f"State {i + 1}"
+
+
+def signal_label(i: int) -> str:
+    return f"Signal {string.ascii_uppercase[i]}"
+
+
+def act_label(i: int) -> str:
+    return f"Act {i + 1}"
+
+
+# --- urn drawings ----------------------------------------------------------
+
+MAX_DOTS = 60  # beyond this, each drawn ball stands for several real balls
+
+
+def _apportion(counts: np.ndarray, n_dots: int) -> np.ndarray:
+    """Split ``n_dots`` across categories in proportion to ``counts`` (largest remainder)."""
+    share = counts / counts.sum() * n_dots
+    dots = np.floor(share).astype(int)
+    remainder = n_dots - dots.sum()
+    if remainder > 0:
+        dots[np.argsort(-(share - dots))[:remainder]] += 1
+    return dots
+
+
+def urn_svg(counts: np.ndarray, colors: list[str], ball_labels: list[str], title: str) -> str:
+    """Draw one urn as an SVG: a vase holding coloured balls, layered by colour."""
+    counts = np.asarray(counts, dtype=float)
+    total = counts.sum()
+    exact = total <= MAX_DOTS and np.allclose(counts, np.round(counts))
+    n_dots = int(round(total)) if exact else MAX_DOTS
+    dots = _apportion(counts, n_dots) if total > 0 else np.zeros_like(counts, dtype=int)
+
+    w, h = 150, 170
+    cols, r, gap = 8, 4.5, 1.2
+    pitch = 2 * r + gap
+    x0 = (w - cols * pitch) / 2 + r
+    y_bottom = 150
+
+    circles = []
+    k = 0
+    for kind, n in enumerate(dots):
+        for _ in range(n):
+            row, col = divmod(k, cols)
+            cx = x0 + col * pitch + (r if row % 2 else 0) * 0.5
+            cy = y_bottom - r - row * (pitch - 1)
+            circles.append(
+                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="{colors[kind]}" '
+                f'stroke="{SURFACE}" stroke-width="1"/>'
+            )
+            k += 1
+
+    # A simple vase: narrow neck, wide belly, flat foot.
+    vase = (
+        "M 48 14 L 102 14 L 100 26 C 98 34 132 44 136 72 "
+        "C 140 106 132 140 118 156 L 32 156 C 18 140 10 106 14 72 "
+        "C 18 44 52 34 50 26 Z"
+    )
+    scale_note = "" if exact else f"each ball ≈ {total / MAX_DOTS:,.0f} balls"
+    legend = "".join(
+        f'<div style="display:flex;align-items:center;gap:6px;">'
+        f'<span style="width:10px;height:10px;border-radius:50%;background:{colors[i]};'
+        f'display:inline-block;flex:none;"></span>'
+        f'<span>{html.escape(ball_labels[i])}</span>'
+        f'<span style="margin-left:auto;font-variant-numeric:tabular-nums;color:{INK};">'
+        f"{counts[i]:,.0f} · {counts[i] / total:.0%}</span></div>"
+        for i in range(len(counts))
+    )
+    return f"""
+<div style="width:170px;font-family:{FONT};font-size:12px;color:{INK_2};">
+  <div style="font-weight:600;color:{INK};font-size:13px;margin-bottom:2px;">{html.escape(title)}</div>
+  <svg viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img"
+       aria-label="{html.escape(title)} urn">
+    <path d="{vase}" fill="{SURFACE}" stroke="{AXIS}" stroke-width="2"/>
+    {''.join(circles)}
+  </svg>
+  <div style="display:flex;flex-direction:column;gap:2px;">{legend}</div>
+  <div style="color:{MUTED};font-size:11px;margin-top:2px;min-height:14px;">{scale_note}</div>
+</div>"""
+
+
+def urn_row_html(urns: np.ndarray, titles: list[str], colors: list[str], ball_labels: list[str]) -> str:
+    items = "".join(urn_svg(u, colors, ball_labels, t) for u, t in zip(urns, titles))
+    return f'<div style="display:flex;flex-wrap:wrap;gap:20px;">{items}</div>'
+
+
+# --- tables ----------------------------------------------------------------
+
+def prob_table(probs: np.ndarray, row_labels: list[str], col_labels: list[str]) -> pd.DataFrame:
+    return pd.DataFrame(probs, index=row_labels, columns=col_labels)
+
+
+def prob_column_config(columns: list[str]) -> dict:
+    """Show each probability as a bar plus a percentage."""
+    import streamlit as st
+
+    return {
+        c: st.column_config.ProgressColumn(c, min_value=0.0, max_value=1.0, format="percent")
+        for c in columns
+    }
+
+
+# --- charts ----------------------------------------------------------------
+
+def base_layout(fig: go.Figure, *, x_title: str, y_title: str, height: int = 340) -> go.Figure:
+    fig.update_layout(
+        height=height,
+        margin=dict(l=10, r=10, t=30, b=10),
+        paper_bgcolor=SURFACE,
+        plot_bgcolor=SURFACE,
+        font=dict(family=FONT, color=INK_2, size=13),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None),
+        hoverlabel=dict(bgcolor="white", font=dict(family=FONT, color=INK)),
+    )
+    fig.update_xaxes(title=x_title, gridcolor=GRID, linecolor=AXIS, zeroline=False,
+                     tickfont=dict(color=MUTED))
+    fig.update_yaxes(title=y_title, gridcolor=GRID, linecolor=AXIS, zeroline=False,
+                     tickfont=dict(color=MUTED))
+    return fig
+
+
+def rolling_mean(x: np.ndarray, window: int) -> np.ndarray:
+    window = max(1, min(window, len(x)))
+    c = np.cumsum(np.insert(x.astype(float), 0, 0.0))
+    out = np.empty(len(x))
+    out[window - 1:] = (c[window:] - c[:-window]) / window
+    # shorter windows at the start
+    out[: window - 1] = c[1:window] / np.arange(1, window)
+    return out

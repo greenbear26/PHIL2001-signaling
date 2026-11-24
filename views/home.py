@@ -1,0 +1,94 @@
+import streamlit as st
+
+st.title("When does meaning emerge?")
+
+st.markdown(
+    """
+A **sender** sees a state of the world and sends a signal. A **receiver** sees
+only the signal and picks an act. Both get paid when the act fits the state.
+
+At the start, no signal means anything: both players choose at random. The
+question is whether, and when, simple reinforcement learning makes the
+signals come to *mean* something, and when it gets **stuck**.
+"""
+)
+
+c1, c2 = st.columns(2)
+with c1:
+    st.subheader("The game")
+    st.markdown(
+        """
+1. Nature picks one of *n* states, each equally likely by default.
+2. The sender sees the state and sends one of *n* signals.
+3. The receiver sees the signal and does one of *n* acts.
+4. If the act matches the state, both get a payoff of 1. Otherwise both get 0.
+
+This is David Lewis's signaling game, as studied by Skyrms (2010).
+"""
+    )
+with c2:
+    st.subheader("Urn learning")
+    st.markdown(
+        """
+- The sender has **one urn per state**, holding balls for each signal.
+- The receiver has **one urn per signal**, holding balls for each act.
+- Each player draws a ball at random from the relevant urn and does what it says.
+- **On success**, each player puts the ball back and adds another of the same
+  colour. **On failure**, the ball just goes back.
+- Every urn starts with one ball of each colour, so all choices start out
+  equally likely.
+
+This is Roth–Erev reinforcement in its simplest form: what worked becomes
+more likely.
+"""
+    )
+
+st.subheader("Possible outcomes")
+st.markdown(
+    """
+| Outcome | What it looks like | Success rate (equal states) |
+|---|---|---|
+| **Signaling system** | Each state gets its own signal, and the receiver decodes it correctly. | 100% |
+| **Partial pooling** | Some states share a signal, so the receiver can only guess between them. | e.g. 2/3 with 3 states |
+| **Total pooling** | Signals carry no information, so the receiver ignores them. | 1/*n* |
+
+A run is labelled by its **expected success rate**, the chance of success if
+both players drew from their current urns, using whichever level above it is
+closest to.
+"""
+)
+
+st.subheader("What to check")
+st.markdown(
+    """
+- **Two equally likely states:** urn learners reach a signaling system with
+  probability 1. This is a theorem: Argiento, Pemantle, Skyrms & Volkov (2009).
+  The theorem is about the limit, though, and a few runs can take a very long
+  time to get there.
+- **Three equally likely states:** about one run in ten gets stuck in partial
+  pooling. This comes from simulations, not a theorem.
+
+Use **One sender, one receiver** to watch a single run's urns change, and
+**Many runs** to estimate how often each outcome happens.
+"""
+)
+
+with st.expander("Coming later"):
+    st.markdown(
+        """
+- Unequal state probabilities
+- Conflicting interests and deception
+- Costly signals
+- Inventing new signals
+- A population version
+"""
+    )
+
+with st.expander("Reading"):
+    st.markdown(
+        """
+- Skyrms, B. (2010). *Signals: Evolution, Learning, and Information*. Oxford University Press. Chapters 1, 6 and 8.
+- Argiento, R., Pemantle, R., Skyrms, B., & Volkov, S. (2009). Learning to signal: Analysis of a micro-level reinforcement model. *Stochastic Processes and their Applications*, 119(2), 373–390.
+- Huttegger, S., Skyrms, B., Smead, R., & Zollman, K. (2010). Evolutionary dynamics of Lewis signaling games: signaling systems vs. partial pooling. *Synthese*, 172(1), 177–191.
+"""
+    )
