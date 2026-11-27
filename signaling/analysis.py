@@ -74,7 +74,7 @@ def best_label(game: Game) -> str:
     k = max_groups(game)
     if k == game.n_states:
         return SIGNALING_SYSTEM
-    return f"Best possible ({k} signal{'s' if k != 1 else ''})"
+    return f"Best possible"
 
 
 def outcome_names(game: Game) -> list[str]:
