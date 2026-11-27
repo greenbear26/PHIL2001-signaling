@@ -6,7 +6,8 @@ from signaling.analysis import (
     classify,
     expected_payoff,
     information_bits,
-    outcome_thresholds,
+    best_label,
+    outcome_levels,
     signal_meaning,
     strategies,
 )
@@ -45,9 +46,8 @@ if "seed" not in st.session_state:
 with st.sidebar:
     st.header("Setup")
     n_states = st.slider("States (and acts)", 2, MAX_N, 2)
-    n_signals = (
-        st.slider("Signals", n_states, MAX_N, n_states) if n_states < MAX_N else MAX_N
-    )
+    n_signals = st.slider("Signals", 2, MAX_N, 2)
+    
     n_rounds = st.select_slider("Rounds", ROUND_CHOICES, value=5_000)
     balls = st.number_input(
         "Starting balls of each colour", min_value=0.1, max_value=100.0, value=1.0, step=0.5,
@@ -131,10 +131,10 @@ fig.add_trace(go.Scatter(
     line=dict(color="#2a78d6", width=2),
     hovertemplate="%{y:.1%}<extra>Expected</extra>",
 ))
-lo, hi = outcome_thresholds(game)
-levels = {"Signaling system": 1.0, "Total pooling": 1.0 / n_states}
-if n_states > 2:
-    levels["Partial pooling (best)"] = 1.0 - 1.0 / n_states
+level_values = outcome_levels(game)
+levels = {best_label(game): level_values[-1], "Total pooling": level_values[0]}
+if len(level_values) > 2:
+    levels["Partial pooling (best)"] = level_values[-2]
 for name, y in levels.items():
     fig.add_hline(y=y, line=dict(color=MUTED, width=1, dash="dot"),
                   annotation_text=name, annotation_position="bottom right",

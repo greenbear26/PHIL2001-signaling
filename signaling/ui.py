@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 SIGNAL_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]   # blue, orange, aqua, yellow
 ACT_COLORS = ["#e87ba4", "#008300", "#6250d6", "#e34948"]      # magenta, green, violet, red
 OUTCOME_COLORS = {
-    "Signaling system": "#2a78d6",
+    "Signaling": "#2a78d6",
     "Partial pooling": "#eb6834",
     "Total pooling": "#1baf7a",
 }
@@ -125,11 +125,11 @@ def prob_table(probs: np.ndarray, row_labels: list[str], col_labels: list[str]) 
 
 
 def prob_column_config(columns: list[str]) -> dict:
-    """Show each probability as a bar plus a percentage."""
+    """Show each probability as a percentage."""
     import streamlit as st
 
     return {
-        c: st.column_config.ProgressColumn(c, min_value=0.0, max_value=1.0, format="percent")
+        c: st.column_config.NumberColumn(format="percent", help=f"Probability of {c}")
         for c in columns
     }
 

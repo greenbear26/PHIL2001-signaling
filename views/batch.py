@@ -5,7 +5,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from signaling.analysis import OUTCOMES, SIGNALING_SYSTEM, classify, expected_payoff, outcome_thresholds
+from signaling.analysis import (
+    SIGNALING_SYSTEM,
+    classify,
+    expected_payoff,
+    outcome_names,
+    outcome_thresholds,
+)
 from signaling.game import lewis_game
 from signaling.learning import simulate
 from signaling.ui import INK_2, MAX_N, MUTED, OUTCOME_COLORS, base_layout
@@ -90,7 +96,7 @@ st.caption(
 
 # --- headline numbers ---------------------------------------------------------
 
-outcomes = [o for o in OUTCOMES if not (o == "Partial pooling" and b_states <= 2)]
+outcomes = outcome_names(game)
 cols = st.columns(len(outcomes))
 for col, name in zip(cols, outcomes):
     k = int((labels == name).sum())
@@ -128,7 +134,7 @@ fig = go.Figure()
 for name in outcomes:
     fig.add_trace(go.Scatter(
         x=x, y=shares[name], name=name, mode="lines",
-        line=dict(color=OUTCOME_COLORS[name], width=2),
+        line=dict(color=OUTCOME_COLORS.get(name, OUTCOME_COLORS[SIGNALING_SYSTEM]), width=2),
         hovertemplate="%{y:.1%}<extra>" + name + "</extra>",
     ))
     fig.add_annotation(
@@ -144,13 +150,12 @@ st.plotly_chart(fig, width="stretch")
 # --- distribution of final success ----------------------------------------------
 
 st.subheader("Where the runs end up")
-lo, hi = outcome_thresholds(game)
 fig = go.Figure(go.Histogram(
     x=final, xbins=dict(start=0, end=1.0001, size=0.01),
     marker=dict(color="#2a78d6", line=dict(color="#fcfcfb", width=1)),
     hovertemplate="Success %{x}<br>%{y} runs<extra></extra>",
 ))
-for thr in sorted({lo, hi}):
+for thr in outcome_thresholds(game):
     fig.add_vline(x=thr, line=dict(color=MUTED, width=1, dash="dot"))
 base_layout(fig, x_title="Expected success after the last round", y_title="Runs", height=300)
 fig.update_xaxes(tickformat=".0%", range=[max(0, 1 / b_states - 0.05), 1.01])

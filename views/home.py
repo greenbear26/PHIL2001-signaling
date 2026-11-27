@@ -1,6 +1,6 @@
 import streamlit as st
 
-st.title("When does meaning emerge?")
+st.title("Lewis signaling game")
 
 st.markdown(
     """
@@ -35,7 +35,7 @@ with c2:
 - Each player draws a ball at random from the relevant urn and does what it says.
 - **On success**, each player puts the ball back and adds another of the same
   colour. **On failure**, the ball just goes back.
-- Every urn starts with one ball of each colour, so all choices start out
+- Every urn starts with one ball of each color, so all choices start out
   equally likely.
 
 This is Roth–Erev reinforcement in its simplest form: what worked becomes
@@ -48,13 +48,18 @@ st.markdown(
     """
 | Outcome | What it looks like | Success rate (equal states) |
 |---|---|---|
-| **Signaling system** | Each state gets its own signal, and the receiver decodes it correctly. | 100% |
+| **Signaling** | Each state gets its own signal, and the receiver decodes it correctly. | 100% |
 | **Partial pooling** | Some states share a signal, so the receiver can only guess between them. | e.g. 2/3 with 3 states |
 | **Total pooling** | Signals carry no information, so the receiver ignores them. | 1/*n* |
 
 A run is labelled by its **expected success rate**, the chance of success if
 both players drew from their current urns, using whichever level above it is
 closest to.
+
+With **fewer signals than states**, a full signaling system is impossible.
+With *m* signals the best the players can do is separate the states into *m*
+groups, which gives *m*/*n* success when the states are equally likely. That
+outcome is labelled **Best possible (*m* signals)**.
 """
 )
 

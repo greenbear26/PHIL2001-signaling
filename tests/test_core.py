@@ -7,7 +7,11 @@ from signaling.analysis import (
     PARTIAL_POOLING,
     SIGNALING_SYSTEM,
     TOTAL_POOLING,
+    best_label,
     classify,
+    outcome_levels,
+    outcome_names,
+    outcome_thresholds,
     expected_payoff,
     information_bits,
     signal_meaning,
@@ -80,6 +84,39 @@ def test_two_states_have_no_partial_pooling():
     g = lewis_game(2)
     assert classify(0.6, g) == TOTAL_POOLING
     assert classify(0.8, g) == SIGNALING_SYSTEM
+
+
+def test_levels_with_enough_signals_match_old_cutoffs():
+    g = lewis_game(3)
+    np.testing.assert_allclose(outcome_levels(g), [1 / 3, 2 / 3, 1.0])
+    np.testing.assert_allclose(outcome_thresholds(g), [0.5, 5 / 6])
+    assert outcome_names(g) == [SIGNALING_SYSTEM, PARTIAL_POOLING, TOTAL_POOLING]
+
+
+def test_fewer_signals_than_states():
+    g = lewis_game(4, n_signals=2)
+    np.testing.assert_allclose(outcome_levels(g), [0.25, 0.5])
+    assert best_label(g) == "Best possible (2 signals)"
+    assert outcome_names(g) == ["Best possible (2 signals)", TOTAL_POOLING]
+    # states {0,1} -> signal 0 -> act 0, states {2,3} -> signal 1 -> act 2: success 1/2
+    sender = pure([0, 0, 1, 1], 2)
+    receiver = pure([0, 2], 4)
+    e = expected_payoff(sender, receiver, g)
+    assert e == pytest.approx(0.5, abs=1e-6)
+    assert classify(e, g) == "Best possible (2 signals)"
+    assert classify(0.27, g) == TOTAL_POOLING
+
+
+def test_three_signals_for_four_states_has_partial_pooling():
+    g = lewis_game(4, n_signals=3)
+    assert outcome_names(g) == ["Best possible (3 signals)", PARTIAL_POOLING, TOTAL_POOLING]
+    assert classify(0.75, g) == "Best possible (3 signals)"
+    assert classify(0.5, g) == PARTIAL_POOLING
+
+
+def test_unequal_priors_levels():
+    g = lewis_game(3, priors=[0.5, 0.3, 0.2])
+    np.testing.assert_allclose(outcome_levels(g), [0.5, 0.8, 1.0])
 
 
 def test_expected_payoff_batches():

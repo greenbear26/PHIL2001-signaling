@@ -6,7 +6,7 @@ import numpy as np
 
 from .game import Game
 
-SIGNALING_SYSTEM = "Signaling system"
+SIGNALING_SYSTEM = "Signaling"
 PARTIAL_POOLING = "Partial pooling"
 TOTAL_POOLING = "Total pooling"
 OUTCOMES = (SIGNALING_SYSTEM, PARTIAL_POOLING, TOTAL_POOLING)
@@ -36,33 +36,67 @@ def expected_payoff(
     return np.einsum("s,...sa,sa->...", game.priors, state_act, payoff)
 
 
-def outcome_thresholds(game: Game) -> tuple[float, float]:
-    """Cut-offs on expected success that separate the three outcome types.
+def outcome_thresholds(game: Game) -> np.ndarray:
+    """Cut-offs on expected success between neighbouring outcome levels.
 
-    In the Lewis game the stable end points have these success rates:
-      signaling system: 1
-      best partial pooling: 1 - min(priors)  (two states share a signal)
-      total pooling: max(priors)  (the receiver ignores the signal)
-    A run is labelled by whichever level its success is closest to. Each
-    cut-off is the midpoint between two neighbouring levels.
+    Returns the midpoints between consecutive values of ``outcome_levels``,
+    in increasing order (one fewer than the number of levels).
     """
-    p = np.sort(game.priors)
-    total = p[-1]
-    best_partial = 1.0 - p[0]
-    hi = (1.0 + best_partial) / 2.0
-    # With two states, partial pooling and total pooling are the same thing.
-    lo = hi if game.n_states <= 2 else (total + best_partial) / 2.0
-    return lo, hi
+    levels = outcome_levels(game)
+    return (levels[:-1] + levels[1:]) / 2.0
+
+
+def max_groups(game: Game) -> int:
+    """How many groups of states the players can tell apart at most.
+
+    Each group needs its own signal and its own act, so this is the smallest of
+    the number of states, signals and acts.
+    """
+    return min(game.n_states, game.n_signals, game.n_acts)
+
+
+def outcome_levels(game: Game) -> np.ndarray:
+    """Success rate of the best strategy that separates the states into k groups.
+
+    In the Lewis game the receiver can do no better than guess the most likely
+    state in each group, so the best k-group strategy succeeds with the sum of
+    the k largest priors. Entry k-1 is that value, for k = 1 (total pooling:
+    the receiver ignores the signal) up to ``max_groups`` (the best the
+    signals allow). With n equally likely states and enough signals the levels
+    are 1/n, 2/n, ..., 1.
+    """
+    top = np.sort(game.priors)[::-1]
+    return np.cumsum(top)[: max_groups(game)]
+
+
+def best_label(game: Game) -> str:
+    """Name of the top outcome: a signaling system if the signals allow one."""
+    k = max_groups(game)
+    if k == game.n_states:
+        return SIGNALING_SYSTEM
+    return f"Best possible ({k} signal{'s' if k != 1 else ''})"
+
+
+def outcome_names(game: Game) -> list[str]:
+    """Outcome labels that can occur in this game, from best to worst."""
+    k = max_groups(game)
+    if k == 1:
+        return [TOTAL_POOLING]
+    names = [best_label(game)]
+    if k > 2:
+        names.append(PARTIAL_POOLING)
+    return names + [TOTAL_POOLING]
 
 
 def classify(success: np.ndarray | float, game: Game) -> np.ndarray:
-    """Label each expected-success value with an outcome type."""
-    lo, hi = outcome_thresholds(game)
-    success = np.asarray(success)
+    """Label each expected-success value with the outcome whose level is closest."""
+    cuts = outcome_thresholds(game)
+    k = np.searchsorted(cuts, np.asarray(success), side="right") + 1  # groups, 1..max
+    top = max_groups(game)
     return np.where(
-        success >= hi,
-        SIGNALING_SYSTEM,
-        np.where(success >= lo, PARTIAL_POOLING, TOTAL_POOLING),
+        k >= top,
+        best_label(game) if top > 1 else TOTAL_POOLING,
+        np.where(k == 1, TOTAL_POOLING, PARTIAL_POOLING),
     )
 
 
