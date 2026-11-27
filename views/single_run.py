@@ -158,15 +158,15 @@ c1, c2, c3 = st.columns(3)
 with c1:
     st.markdown("**Sender:** P(signal | state)")
     df = prob_table(strategies(S_now), state_names, signal_names)
-    st.dataframe(df, column_config=prob_column_config(signal_names), width="stretch")
+    st.dataframe(df, column_config=prob_column_config(signal_names), width="content")
 with c2:
     st.markdown("**Receiver:** P(act | signal)")
     df = prob_table(strategies(R_now), signal_names, act_names)
-    st.dataframe(df, column_config=prob_column_config(act_names), width="stretch")
+    st.dataframe(df, column_config=prob_column_config(act_names), width="content")
 with c3:
     st.markdown("**Meaning:** P(state | signal)")
     df = prob_table(signal_meaning(S_now, game), signal_names, state_names)
-    st.dataframe(df, column_config=prob_column_config(state_names), width="stretch")
+    st.dataframe(df, column_config=prob_column_config(state_names), width="content")
 st.caption(
     "A signal *means* a state when P(state | signal) is close to 100%. In a signaling "
     "system every row of the meaning table points to a single state."

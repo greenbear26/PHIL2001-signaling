@@ -9,6 +9,9 @@ from signaling.analysis import (
     SIGNALING_SYSTEM,
     classify,
     expected_payoff,
+    max_groups,
+    best_label,
+    outcome_levels,
     outcome_names,
     outcome_thresholds,
 )
@@ -38,9 +41,7 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 with st.sidebar:
     st.header("Setup")
     n_states = st.slider("States (and acts)", 2, MAX_N, 3)
-    n_signals = (
-        st.slider("Signals", n_states, MAX_N, n_states) if n_states < MAX_N else MAX_N
-    )
+    n_signals = st.slider("Signals", 2, MAX_N, 3)
     n_runs = st.select_slider("Independent runs", RUN_CHOICES, value=1_000)
     n_rounds = st.select_slider("Rounds per run", ROUND_CHOICES, value=20_000)
     balls = st.number_input("Starting balls of each colour", 0.1, 100.0, 1.0, 0.5)
@@ -54,6 +55,17 @@ st.markdown(
     "Run many independent sender–receiver pairs from scratch and count how each one "
     "ends up. This is how the claims on the Overview page are checked."
 )
+
+setup_game = lewis_game(n_states, n_signals=n_signals)
+best_success = outcome_levels(setup_game)[-1]
+if max_groups(setup_game) == n_states:
+    why = f"{n_signals} signals are enough to give each of the {n_states} states its own signal."
+else:
+    why = (
+        f"With {n_signals} signals the {n_states} states can be split into at most "
+        f"{n_signals} groups, and the receiver can only get one state per group right."
+    )
+st.markdown(f"**Best possible success rate: {best_success:.0%}.** {why}")
 
 params = (n_states, n_signals, n_runs, n_rounds, float(balls), int(seed))
 
@@ -160,26 +172,35 @@ for thr in outcome_thresholds(game):
 base_layout(fig, x_title="Expected success after the last round", y_title="Runs", height=300)
 fig.update_xaxes(tickformat=".0%", range=[max(0, 1 / b_states - 0.05), 1.01])
 st.plotly_chart(fig, width="stretch")
-st.caption(
-    "Dotted lines are the cut-offs used to label runs, set halfway between the success "
-    "levels of neighbouring outcomes. Runs stuck in partial pooling form a separate "
-    f"cluster near {1 - 1 / b_states:.0%}." if b_states > 2 else
-    "Dotted line: the cut-off between total pooling (50%) and a signaling system (100%)."
-)
+levels = outcome_levels(game)
+top = best_label(game)
+if len(levels) > 2:
+    hist_note = (
+        "Dotted lines are the cut-offs used to label runs, set halfway between the success "
+        "levels of neighbouring outcomes. Runs stuck in partial pooling form a separate "
+        f"cluster near {levels[-2]:.0%} success. {top} gives {levels[-1]:.0%}."
+    )
+else:
+    hist_note = (
+        f"Dotted line: the cut-off between total pooling at {levels[0]:.0%} success "
+        f"and {top.lower()} at {levels[-1]:.0%}."
+    )
+st.caption(hist_note)
 
 # --- the runs that did not make it ----------------------------------------------
 
-not_ss = np.where(labels != SIGNALING_SYSTEM)[0]
-with st.expander(f"Runs that did not reach a signaling system ({len(not_ss)})"):
-    if len(not_ss) == 0:
+not_best = np.where(labels != top)[0]
+target = "a signaling system" if top == SIGNALING_SYSTEM else "the best possible outcome"
+with st.expander(f"Runs that did not reach {target} ({len(not_best)})"):
+    if len(not_best) == 0:
         st.write("None.")
     else:
         half = len(checkpoints) // 2
         df = pd.DataFrame({
-            "Run": not_ss + 1,
-            "Outcome": labels[not_ss],
-            f"Success at round {checkpoints[half]:,}": E[half, not_ss],
-            f"Success at round {checkpoints[-1]:,}": final[not_ss],
+            "Run": not_best + 1,
+            "Outcome": labels[not_best],
+            f"Success at round {checkpoints[half]:,}": E[half, not_best],
+            f"Success at round {checkpoints[-1]:,}": final[not_best],
         })
         st.dataframe(
             df, hide_index=True, width="stretch",
