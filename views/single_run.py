@@ -20,6 +20,10 @@ from signaling.ui import (
     MUTED,
     SIGNAL_COLORS,
     act_label,
+    prior_sliders,
+    priors_equal,
+    priors_text,
+    unequal_note,
     base_layout,
     prob_column_config,
     prob_table,
@@ -33,8 +37,9 @@ ROUND_CHOICES = [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100
 
 
 @st.cache_data(show_spinner="Simulating…")
-def run_single(n_states: int, n_signals: int, n_rounds: int, balls: float, seed: int):
-    game = lewis_game(n_states, n_signals=n_signals)
+def run_single(n_states: int, n_signals: int, priors: tuple[float, ...], n_rounds: int,
+               balls: float, seed: int):
+    game = lewis_game(n_states, n_signals=n_signals, priors=list(priors))
     return simulate(game, n_rounds, n_runs=1, initial_balls=balls, seed=seed, n_checkpoints=300)
 
 
@@ -47,7 +52,7 @@ with st.sidebar:
     st.header("Setup")
     n_states = st.slider("States (and acts)", 2, MAX_N, 2)
     n_signals = st.slider("Signals", 2, MAX_N, 2)
-    
+    priors = prior_sliders(n_states)
     n_rounds = st.select_slider("Rounds", ROUND_CHOICES, value=5_000)
     balls = st.number_input(
         "Starting balls of each colour", min_value=0.1, max_value=100.0, value=1.0, step=0.5,
@@ -62,11 +67,13 @@ with st.sidebar:
 
 st.title("One sender, one receiver")
 st.caption(
-    f"{n_states} states, {n_signals} signals and {n_states} acts. Urn learning for "
+    f"{n_states} states, {n_signals} signals and {n_states} acts, {priors_text(priors)}. "
+    f"Urn learning for "
     f"{n_rounds:,} rounds. Seed {seed}."
 )
 
-result = run_single(n_states, n_signals, n_rounds, float(balls), int(seed))
+result = run_single(n_states, n_signals, tuple(float(p) for p in priors), n_rounds,
+                    float(balls), int(seed))
 game = result.game
 checkpoints = result.checkpoints
 sender_hist = result.sender_urns[:, 0]      # (C, S, M)
@@ -91,16 +98,20 @@ S_now, R_now = sender_hist[ci], receiver_hist[ci]
 e_now = float(exp_success[ci])
 outcome_now = str(classify(e_now, game))
 
+state_entropy = float(-(game.priors * np.log2(game.priors)).sum())
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Expected success", f"{e_now:.1%}", help="Chance of success next round if both draw from these urns.")
 m2.metric("Closest outcome", outcome_now)
 m3.metric(
     "Information in signals",
     f"{information_bits(S_now, game):.2f} bits",
-    help=f"Mutual information between state and signal. Maximum is log₂({n_states}) = {np.log2(n_states):.2f} bits.",
+    help=("Mutual information between state and signal. The most it can be is the "
+          f"uncertainty about the state: {state_entropy:.2f} bits for these state probabilities."),
 )
 m4.metric("Balls added so far", f"{S_now.sum() - n_states * n_signals * balls:,.0f}",
           help="One per success, for each player.")
+if not priors_equal(game.priors):
+    st.caption(unequal_note(game))
 
 # --- urns ---------------------------------------------------------------------
 

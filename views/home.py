@@ -78,10 +78,19 @@ Use **One sender, one receiver** to watch a single run's urns change, and
 """
 )
 
+st.subheader("Unequal state probabilities")
+st.markdown(
+    """
+Both pages have sliders for **how often each state occurs**. When one state is
+much more common, a receiver that ignores the signal and always guesses that
+state already does well, so there is less to gain from learning to signal.
+The two-state theorem only covers equally likely states.
+"""
+)
+
 with st.expander("Coming later"):
     st.markdown(
         """
-- Unequal state probabilities
 - Conflicting interests and deception
 - Costly signals
 - Inventing new signals

@@ -42,6 +42,52 @@ def act_label(i: int) -> str:
     return f"Act {i + 1}"
 
 
+# --- sidebar controls ------------------------------------------------------
+
+def prior_sliders(n_states: int) -> np.ndarray:
+    """One slider per state for how often it occurs; returns normalised probabilities.
+
+    Sliders set relative weights (1 to 100), so they never have to add up to
+    anything. The resulting probabilities are shown underneath.
+    """
+    import streamlit as st
+
+    st.markdown("**How often each state occurs**")
+    weights = np.array([
+        st.slider(state_label(i), 1, 100, 50, key=f"prior_weight_{i}",
+                  help="Relative weight. Equal weights mean equally likely states.")
+        for i in range(n_states)
+    ], dtype=float)
+    priors = weights / weights.sum()
+    st.caption(" · ".join(f"{state_label(i)}: {p:.0%}" for i, p in enumerate(priors)))
+    return priors
+
+
+def priors_equal(priors: np.ndarray | tuple) -> bool:
+    return bool(np.allclose(priors, np.mean(priors)))
+
+
+def priors_text(priors: np.ndarray | tuple) -> str:
+    """Short description for captions, e.g. 'equally likely' or '70% / 30%'."""
+    if priors_equal(priors):
+        return "equally likely states"
+    return "state probabilities " + " / ".join(f"{p:.0%}" for p in priors)
+
+
+def unequal_note(game) -> str:
+    """Caution shown when states are not equally likely: outcome levels crowd together."""
+    from .analysis import outcome_levels
+
+    levels = outcome_levels(game)
+    return (
+        "**States are not equally likely.** Ignoring the signal and always guessing the "
+        f"most common state already gives {levels[0]:.0%} success, against "
+        f"{levels[-1]:.0%} at best. Outcome labels are based on success, so with the "
+        "levels this close a run that is still learning can be labelled as pooling. "
+        "Check the information in the signals too."
+    )
+
+
 # --- urn drawings ----------------------------------------------------------
 
 MAX_DOTS = 60  # beyond this, each drawn ball stands for several real balls

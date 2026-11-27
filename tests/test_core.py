@@ -194,3 +194,32 @@ def test_three_states_mostly_reach_signaling_systems():
     labels = classify(expected_payoff(r.final_sender_urns, r.final_receiver_urns, g), g)
     share = (labels == SIGNALING_SYSTEM).mean()
     assert 0.75 < share < 0.98
+
+
+# --- unequal state probabilities ------------------------------------------
+
+def test_states_drawn_at_prior_rates():
+    """With a payoff of 1 every round, each state's urn gains one ball per visit."""
+    priors = np.array([0.6, 0.3, 0.1])
+    always = np.ones((3, 3))
+    g = Game(3, 3, 3, priors, always, always.copy())
+    n = 30_000
+    r = simulate(g, n, n_runs=4, seed=5, n_checkpoints=2)
+    visits = (r.final_sender_urns.sum(axis=2) - 3).sum(axis=0) / (4 * n)  # (S,)
+    np.testing.assert_allclose(visits, priors, atol=0.01)
+
+
+def test_impossible_state_never_learns():
+    g = lewis_game(2, priors=[1.0, 0.0])
+    r = simulate(g, 2000, n_runs=3, seed=1)
+    np.testing.assert_array_equal(r.final_sender_urns[:, 1], np.ones((3, 2)))
+    assert r.final_sender_urns[:, 0].sum() > 3 * 2
+
+
+def test_priors_helpers():
+    from signaling.ui import priors_equal, priors_text
+
+    assert priors_equal([0.25] * 4)
+    assert not priors_equal([0.7, 0.3])
+    assert priors_text([0.5, 0.5]) == "equally likely states"
+    assert priors_text([0.7, 0.3]) == "state probabilities 70% / 30%"
