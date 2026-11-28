@@ -80,7 +80,7 @@ st.markdown(
     "Run many independent sender–receiver pairs from scratch and count how each one "
     "ends up. This is how the claims on the Overview page are checked."
 )
-sender_pay, receiver_pay = payoff_tables(preset, n_states)
+sender_pay, receiver_pay, payoff_name = payoff_tables(preset, n_states)
 
 setup_game = payoff_game(sender_pay, receiver_pay, n_signals=n_signals, priors=list(priors))
 if setup_game.is_lewis:
@@ -115,7 +115,7 @@ if go_clicked:
     final_s, final_r = res.final_sender_urns, res.final_receiver_urns
     st.session_state.batch = {
         "params": params,
-        "preset": preset,
+        "preset": payoff_name,
         "game": game,
         "checkpoints": res.checkpoints,
         "E": expected_payoff(res.sender_urns, res.receiver_urns, game),       # (C, R) receiver

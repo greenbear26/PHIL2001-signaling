@@ -81,11 +81,12 @@ with st.sidebar:
     st.button("New random run", width="stretch", on_click=_new_seed)
 
 st.title("One sender, one receiver")
-st.caption(
-    f"{preset} payoffs. {n_states} states, {n_signals} signals and {n_states} acts, "
+summary = st.empty()  # filled in below, once we know whether the payoffs were edited
+sender_pay, receiver_pay, payoff_name = payoff_tables(preset, n_states)
+summary.caption(
+    f"{payoff_name} payoffs. {n_states} states, {n_signals} signals and {n_states} acts, "
     f"{priors_text(priors)}. Urn learning for {n_rounds:,} rounds. Seed {seed}."
 )
-sender_pay, receiver_pay = payoff_tables(preset, n_states)
 
 result = run_single(as_key(sender_pay), as_key(receiver_pay), n_signals,
                     tuple(float(p) for p in priors), n_rounds, float(balls), int(seed))
@@ -282,7 +283,7 @@ if not lewis:
         "by acting on the true state. Gains and losses are in payoff per round, compared "
         "with the receiver acting on the truth. Signals sent less than 1% of the time are hidden."
     )
-    if preset == "Total conflict":
+    if payoff_name == "Total conflict":
         st.caption(
             "With total conflict, signals carry little information on average, but they drift: "
             "whenever a signal briefly correlates with the state, the sender can exploit it, so "

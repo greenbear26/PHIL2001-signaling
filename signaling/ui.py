@@ -76,9 +76,9 @@ PAYOFF_HELP = (
 def payoff_preset_select() -> str:
     import streamlit as st
 
-    from .game import CUSTOM, PAYOFF_PRESETS
+    from .game import PAYOFF_PRESETS
 
-    return st.selectbox("Payoffs", [*PAYOFF_PRESETS, CUSTOM], help=PAYOFF_HELP)
+    return st.selectbox("Payoffs", list(PAYOFF_PRESETS), help=PAYOFF_HELP)
 
 
 def states_control(preset: str, default: int) -> int:
@@ -94,44 +94,47 @@ def states_control(preset: str, default: int) -> int:
     return st.slider("States (and acts)", 2, MAX_N, default)
 
 
-def payoff_tables(preset: str, n_states: int) -> tuple[np.ndarray, np.ndarray]:
-    """Show the payoff tables (editable for Custom) and return (sender, receiver)."""
+def payoff_tables(preset: str, n_states: int) -> tuple[np.ndarray, np.ndarray, str]:
+    """Show editable payoff tables, filled in from the chosen preset.
+
+    Returns (sender, receiver, name). ``name`` is the preset's name while the
+    tables still match it, and "Custom" once either table has been edited.
+    """
     import streamlit as st
 
-    from .game import CUSTOM, PAYOFF_PRESETS, lewis_payoff
+    from .game import CUSTOM, PAYOFF_PRESETS
 
     rows = [state_label(i) for i in range(n_states)]
     cols = [act_label(i) for i in range(n_states)]
-    custom = preset == CUSTOM
+    preset_tables = PAYOFF_PRESETS[preset][1](n_states)
 
-    with st.expander("Payoff tables", expanded=custom):
-        st.caption(
-            "Rows are states, columns are acts. Each number is how many balls that player "
-            "adds after that act in that state, so payoffs must be whole numbers from 0 to 5."
-            if custom else
-            "Rows are states, columns are acts. Choose **Custom** under Payoffs to edit."
-        )
-        c1, c2 = st.columns(2)
-        out = []
-        for col, who in zip((c1, c2), ("Sender", "Receiver")):
-            with col:
-                st.markdown(f"**{who}'s payoff**")
-                if custom:
-                    start = pd.DataFrame(lewis_payoff(n_states, n_states).astype(int), index=rows, columns=cols)
-                    edited = st.data_editor(
-                        start, key=f"custom_{who.lower()}_{n_states}", width="stretch",
-                        column_config={
-                            c: st.column_config.NumberColumn(c, min_value=0, max_value=5, step=1)
-                            for c in cols
-                        },
-                    )
-                    out.append(edited.fillna(0).to_numpy(dtype=float).clip(0, 5))
-                else:
-                    sender, receiver = PAYOFF_PRESETS[preset][1](n_states)
-                    table = sender if who == "Sender" else receiver
-                    st.dataframe(pd.DataFrame(table.astype(int), index=rows, columns=cols), width="stretch")
-                    out.append(table)
-    return out[0], out[1]
+    st.caption(
+        "Rows are states, columns are acts. Each number is how many balls that player "
+        "adds after that act in that state, so payoffs are whole numbers from 0 to 5. "
+        "The preset fills in the tables; edit any cell to make your own game."
+    )
+    c1, c2 = st.columns(2)
+    out = []
+    for col, who, start in zip((c1, c2), ("Sender", "Receiver"), preset_tables):
+        with col:
+            st.markdown(f"**{who}'s payoff**")
+            edited = st.data_editor(
+                pd.DataFrame(start.astype(int), index=rows, columns=cols),
+                # A new key per preset, so switching presets reloads its values.
+                key=f"payoff_{who.lower()}_{preset}_{n_states}",
+                width="stretch",
+                column_config={
+                    c: st.column_config.NumberColumn(c, min_value=0, max_value=5, step=1)
+                    for c in cols
+                },
+            )
+            out.append(edited.fillna(0).to_numpy(dtype=float).clip(0, 5))
+
+    unchanged = all(np.array_equal(a, b) for a, b in zip(out, preset_tables))
+    name = preset if unchanged else CUSTOM
+    if not unchanged:
+        st.caption(f"Edited from the {preset.lower()} preset, so this game is labelled **Custom**.")
+    return out[0], out[1], name
 
 
 def priors_equal(priors: np.ndarray | tuple) -> bool:

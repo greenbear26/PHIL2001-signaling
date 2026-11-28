@@ -98,7 +98,8 @@ interests:
   in state 1, where it wants act 2. The sender learns to send state 2's signal
   in state 1.
 - **Total conflict** (2 states): the sender always wants the receiver to be wrong.
-- **Custom**: edit both payoff tables yourself.
+- **Your own game:** the payoff tables are always editable. Pick a preset as a
+  starting point and change any cell; an edited game is labelled **Custom**.
 
 With conflict, "success" means different things to each player, so runs are
 labelled by how much **information** the signals carry instead. Following
