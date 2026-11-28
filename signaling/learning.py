@@ -11,6 +11,10 @@ Each round:
      colour as their payoff. In the Lewis game that means one extra ball on
      success and nothing on failure.
 
+With signal costs, the sender adds payoff - cost + baseline balls, where the
+baseline is the largest cost (see Game.cost_baseline) so the number added
+is never negative.
+
 Many independent runs are simulated at once, vectorised over the first array
 axis, so a batch of 1,000 runs costs about the same Python overhead as one.
 """
@@ -95,6 +99,7 @@ def simulate(
     cum_priors = np.cumsum(game.priors)
     hit = game.receiver_payoff > 0  # "act fits state" for the success chart
     report_every = max(n_rounds // 100, 1)
+    baseline = game.cost_baseline  # 0 without costs; keeps reinforcements non-negative
 
     def snapshot(t: int) -> None:
         nonlocal next_cp
@@ -110,7 +115,9 @@ def simulate(
         signals = _draw(sender[runs, states], u[1])
         acts = _draw(receiver[runs, signals], u[2])
 
-        sender[runs, states, signals] += game.sender_payoff[states, acts]
+        sender[runs, states, signals] += (
+            game.sender_payoff[states, acts] - game.signal_cost[states, signals] + baseline
+        )
         receiver[runs, signals, acts] += game.receiver_payoff[states, acts]
 
         success_rate[t] = hit[states, acts].mean()

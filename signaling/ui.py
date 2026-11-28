@@ -137,6 +137,48 @@ def payoff_tables(preset: str, n_states: int) -> tuple[np.ndarray, np.ndarray, s
     return out[0], out[1], name
 
 
+def cost_table(preset: str, n_states: int, n_signals: int) -> tuple[np.ndarray, bool]:
+    """Editable signal costs (states x signals), filled in from the preset.
+
+    Returns (costs, changed), where ``changed`` says whether they differ from
+    the preset's starting costs.
+    """
+    import streamlit as st
+
+    from .game import preset_costs
+
+    rows = [state_label(i) for i in range(n_states)]
+    cols = [signal_label(i) for i in range(n_signals)]
+    start = preset_costs(preset, n_states, n_signals)
+
+    st.markdown("**Signal costs** (paid by the sender)")
+    edited = st.data_editor(
+        pd.DataFrame(start, index=rows, columns=cols),
+        key=f"cost_{preset}_{n_states}_{n_signals}",
+        width="stretch",
+        column_config={
+            c: st.column_config.NumberColumn(c, min_value=0.0, max_value=5.0, step=0.1, format="%.1f")
+            for c in cols
+        },
+    )
+    cost = edited.fillna(0).to_numpy(dtype=float).clip(0, 5)
+    st.caption(
+        "Rows are states, columns are signals: what the sender pays to send that signal in "
+        "that state. A cost can depend on the state, as in the handicap game."
+    )
+    return cost, not np.allclose(cost, start)
+
+
+def cost_note(game) -> str:
+    """Explains the learning-rule adjustment that costs require."""
+    return (
+        f"**With signal costs,** the sender adds payoff − cost + {game.cost_baseline:.1f} balls "
+        "after each round. The extra amount (the largest cost) keeps the number of balls added "
+        "from going negative without changing which choices are better, but it narrows the "
+        "gap between them, so learning is slower than without costs."
+    )
+
+
 def priors_equal(priors: np.ndarray | tuple) -> bool:
     return bool(np.allclose(priors, np.mean(priors)))
 

@@ -36,6 +36,18 @@ def expected_payoff(
     return np.einsum("s,...sa,sa->...", game.priors, state_act, payoff)
 
 
+def expected_cost(sender_urns: np.ndarray, game: Game) -> np.ndarray:
+    """Average signal cost the sender pays per round with the current urns (any leading axes)."""
+    P = strategies(sender_urns)                                  # (..., S, M)
+    return np.einsum("s,...sm,sm->...", game.priors, P, game.signal_cost)
+
+
+def sender_net_payoff(sender_urns: np.ndarray, receiver_urns: np.ndarray, game: Game) -> np.ndarray:
+    """Sender's expected payoff minus expected signal cost, per round."""
+    gross = expected_payoff(sender_urns, receiver_urns, game, game.sender_payoff)
+    return gross - expected_cost(sender_urns, game)
+
+
 def outcome_thresholds(game: Game) -> np.ndarray:
     """Cut-offs on expected success between neighbouring outcome levels.
 

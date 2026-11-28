@@ -298,3 +298,65 @@ def test_partial_conflict_deception():
 def test_payoff_game_rejects_negative():
     with pytest.raises(ValueError):
         payoff_game(-np.eye(2), np.eye(2))
+
+
+# --- costly signals ----------------------------------------------------------
+
+from signaling.analysis import expected_cost, sender_net_payoff  # noqa: E402
+from signaling.game import preset_costs  # noqa: E402
+
+
+def test_no_costs_changes_nothing():
+    g0 = lewis_game(3)
+    g1 = payoff_game(np.eye(3), np.eye(3), signal_cost=np.zeros((3, 3)))
+    assert g0.cost_baseline == 0 and not g1.has_costs
+    a = simulate(g0, 1000, n_runs=5, seed=9)
+    b = simulate(g1, 1000, n_runs=5, seed=9)
+    np.testing.assert_array_equal(a.final_sender_urns, b.final_sender_urns)
+
+
+def test_costs_subtracted_with_baseline():
+    """Payoff 1 every round; signal B costs 0.5, so baseline 0.5.
+    Signal A balls grow by 1.5 per use and signal B balls by 1.0."""
+    always = np.ones((2, 2))
+    cost = np.array([[0.0, 0.5], [0.0, 0.5]])
+    g = payoff_game(always, always, signal_cost=cost)
+    assert g.cost_baseline == 0.5
+    r = simulate(g, 500, n_runs=3, seed=4)
+    added_a = r.final_sender_urns[..., 0] - 1
+    added_b = r.final_sender_urns[..., 1] - 1
+    np.testing.assert_allclose(added_a / 1.5, np.round(added_a / 1.5))
+    np.testing.assert_allclose(added_b, np.round(added_b))
+    # receiver is unaffected by costs: one ball per round
+    assert r.final_receiver_urns.sum() == pytest.approx(3 * (4 + 500))
+
+
+def test_reinforcements_never_negative():
+    fixed, build = PAYOFF_PRESETS["Handicap"]
+    g = payoff_game(*build(fixed), signal_cost=preset_costs("Handicap", 2, 2))
+    r = simulate(g, 3000, n_runs=20, seed=2, n_checkpoints=20)
+    assert np.all(np.diff(r.sender_urns, axis=0) >= -1e-12)
+
+
+def test_handicap_preset():
+    fixed, build = PAYOFF_PRESETS["Handicap"]
+    sender, receiver = build(fixed)
+    np.testing.assert_array_equal(sender, [[0, 1], [0, 1]])
+    np.testing.assert_array_equal(receiver, np.eye(2))
+    np.testing.assert_allclose(preset_costs("Handicap", 2, 3), [[0, 1.2, 0], [0, 0.2, 0]])
+    np.testing.assert_array_equal(preset_costs("Common interest", 3, 2), np.zeros((3, 2)))
+
+
+def test_expected_cost_and_net_payoff():
+    fixed, build = PAYOFF_PRESETS["Handicap"]
+    g = payoff_game(*build(fixed), signal_cost=preset_costs("Handicap", 2, 2))
+    honest = pure([0, 1], 2)        # state 1 sends free A, state 2 sends costly B
+    receiver = pure([0, 1], 2)      # A -> act 1, B -> act 2
+    assert expected_cost(honest, g) == pytest.approx(0.5 * 0.2, abs=1e-6)
+    # sender gets act 2 only in state 2: payoff 0.5, minus cost 0.1
+    assert sender_net_payoff(honest, receiver, g) == pytest.approx(0.4, abs=1e-6)
+
+
+def test_negative_cost_rejected():
+    with pytest.raises(ValueError):
+        payoff_game(np.eye(2), np.eye(2), signal_cost=-np.ones((2, 2)))

@@ -8,16 +8,18 @@ from signaling.analysis import (
     INFO_LOW,
     best_label,
     deception_table,
+    expected_cost,
     expected_payoff,
     information_bits,
     information_share,
     label_runs,
     max_information_bits,
     outcome_levels,
+    sender_net_payoff,
     signal_meaning,
     strategies,
 )
-from signaling.game import payoff_game
+from signaling.game import CUSTOM, payoff_game
 from signaling.learning import simulate
 from signaling.ui import (
     ACT_COLORS,
@@ -27,6 +29,8 @@ from signaling.ui import (
     SIGNAL_COLORS,
     act_label,
     base_layout,
+    cost_note,
+    cost_table,
     payoff_preset_select,
     payoff_tables,
     prior_sliders,
@@ -46,10 +50,10 @@ ROUND_CHOICES = [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100
 
 
 @st.cache_data(show_spinner="Simulating…")
-def run_single(sender_pay: tuple, receiver_pay: tuple, n_signals: int, priors: tuple[float, ...],
-               n_rounds: int, balls: float, seed: int):
+def run_single(sender_pay: tuple, receiver_pay: tuple, cost: tuple, n_signals: int,
+               priors: tuple[float, ...], n_rounds: int, balls: float, seed: int):
     game = payoff_game(np.array(sender_pay), np.array(receiver_pay), n_signals=n_signals,
-                       priors=list(priors))
+                       priors=list(priors), signal_cost=np.array(cost))
     return simulate(game, n_rounds, n_runs=1, initial_balls=balls, seed=seed, n_checkpoints=300)
 
 
@@ -83,12 +87,16 @@ with st.sidebar:
 st.title("One sender, one receiver")
 summary = st.empty()  # filled in below, once we know whether the payoffs were edited
 sender_pay, receiver_pay, payoff_name = payoff_tables(preset, n_states)
+cost, cost_changed = cost_table(preset, n_states, n_signals)
+if cost_changed:
+    payoff_name = CUSTOM
+cost_text = " with signal costs" if np.any(cost > 0) else ""
 summary.caption(
-    f"{payoff_name} payoffs. {n_states} states, {n_signals} signals and {n_states} acts, "
+    f"{payoff_name} payoffs{cost_text}. {n_states} states, {n_signals} signals and {n_states} acts, "
     f"{priors_text(priors)}. Urn learning for {n_rounds:,} rounds. Seed {seed}."
 )
 
-result = run_single(as_key(sender_pay), as_key(receiver_pay), n_signals,
+result = run_single(as_key(sender_pay), as_key(receiver_pay), as_key(cost), n_signals,
                     tuple(float(p) for p in priors), n_rounds, float(balls), int(seed))
 game = result.game
 lewis = game.is_lewis
@@ -96,7 +104,7 @@ checkpoints = result.checkpoints
 sender_hist = result.sender_urns[:, 0]      # (C, S, M)
 receiver_hist = result.receiver_urns[:, 0]  # (C, M, A)
 exp_success = expected_payoff(sender_hist, receiver_hist, game)  # (C,) receiver's payoff
-exp_sender = expected_payoff(sender_hist, receiver_hist, game, game.sender_payoff)
+exp_sender = sender_net_payoff(sender_hist, receiver_hist, game)  # after signal costs
 
 state_names = [state_label(i) for i in range(n_states)]
 signal_names = [signal_label(i) for i in range(n_signals)]
@@ -126,14 +134,21 @@ if lewis:
               help="Chance of success next round if both draw from these urns.")
     m2.metric("Closest outcome", outcome_now)
     m3.metric("Information in signals", f"{bits_now:.2f} bits", help=info_help)
-    m4.metric("Balls added so far", f"{S_now.sum() - n_states * n_signals * balls:,.0f}",
-              help="One per success, for each player.")
+    if game.has_costs:
+        m4.metric("Average cost paid", f"{expected_cost(S_now, game):.2f}",
+                  help="Signal cost the sender pays per round with these urns.")
+    else:
+        m4.metric("Balls added so far", f"{S_now.sum() - n_states * n_signals * balls:,.0f}",
+                  help="One per success, for each player.")
     if not priors_equal(game.priors):
         st.caption(unequal_note(game))
 else:
     deception_now = deception_table(S_now, R_now, game)
     m1.metric("Sender's expected payoff", f"{exp_sender[ci]:.2f}",
-              help="Average payoff per round to the sender if both draw from these urns.")
+              f"after paying {expected_cost(S_now, game):.2f} in costs" if game.has_costs else None,
+              delta_color="off",
+              help="Average payoff per round to the sender if both draw from these urns, "
+                   "minus the average signal cost.")
     m2.metric("Receiver's expected payoff", f"{exp_success[ci]:.2f}",
               help="Average payoff per round to the receiver if both draw from these urns.")
     m3.metric("Information in signals", f"{bits_now:.2f} bits",
@@ -141,6 +156,9 @@ else:
               delta_color="off", help=info_help)
     m4.metric("Rounds with a deceptive signal", f"{deception_now['rate']:.0%}",
               help="Chance that a round involves a deceptive signal. See the table at the bottom.")
+
+if game.has_costs:
+    st.caption(cost_note(game))
 
 # --- urns ---------------------------------------------------------------------
 

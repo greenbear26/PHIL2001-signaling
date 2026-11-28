@@ -13,14 +13,16 @@ from signaling.analysis import (
     classify,
     classify_information,
     deception_table,
+    expected_cost,
     expected_payoff,
     information_share,
     label_names,
     max_groups,
     outcome_levels,
     outcome_thresholds,
+    sender_net_payoff,
 )
-from signaling.game import payoff_game
+from signaling.game import CUSTOM, payoff_game
 from signaling.learning import simulate
 from signaling.ui import (
     INK_2,
@@ -28,6 +30,8 @@ from signaling.ui import (
     MUTED,
     OUTCOME_COLORS,
     base_layout,
+    cost_note,
+    cost_table,
     payoff_preset_select,
     payoff_tables,
     prior_sliders,
@@ -81,8 +85,12 @@ st.markdown(
     "ends up. This is how the claims on the Overview page are checked."
 )
 sender_pay, receiver_pay, payoff_name = payoff_tables(preset, n_states)
+cost, cost_changed = cost_table(preset, n_states, n_signals)
+if cost_changed:
+    payoff_name = CUSTOM
 
-setup_game = payoff_game(sender_pay, receiver_pay, n_signals=n_signals, priors=list(priors))
+setup_game = payoff_game(sender_pay, receiver_pay, n_signals=n_signals, priors=list(priors),
+                         signal_cost=cost)
 if setup_game.is_lewis:
     best_success = outcome_levels(setup_game)[-1]
     if max_groups(setup_game) == n_states:
@@ -100,7 +108,7 @@ else:
         f"maximum, uninformative at {INFO_LOW:.0%} or less."
     )
 
-params = (as_key(sender_pay), as_key(receiver_pay), n_signals, priors, n_runs, n_rounds,
+params = (as_key(sender_pay), as_key(receiver_pay), as_key(cost), n_signals, priors, n_runs, n_rounds,
           float(balls), int(seed))
 
 if go_clicked:
@@ -119,7 +127,8 @@ if go_clicked:
         "game": game,
         "checkpoints": res.checkpoints,
         "E": expected_payoff(res.sender_urns, res.receiver_urns, game),       # (C, R) receiver
-        "E_sender": expected_payoff(final_s, final_r, game, game.sender_payoff),  # (R,)
+        "E_sender": sender_net_payoff(final_s, final_r, game),  # (R,) after signal costs
+        "cost": expected_cost(final_s, game),                     # (R,)
         "I": information_share(res.sender_urns, game),                         # (C, R)
         "deception": np.array([
             deception_table(final_s[i], final_r[i], game)["rate"] for i in range(n_runs)
@@ -135,7 +144,7 @@ if batch is None or len(batch["params"]) != len(params):  # none yet, or saved b
 if batch["params"] != params:
     st.warning("The settings have changed since this batch ran. Press **Run batch** to update.")
 
-_, _, b_signals, b_priors, b_runs, b_rounds, b_balls, b_seed = batch["params"]
+_, _, _, b_signals, b_priors, b_runs, b_rounds, b_balls, b_seed = batch["params"]
 game = batch["game"]
 b_states = game.n_states
 lewis = game.is_lewis
@@ -157,7 +166,7 @@ outcomes = label_names(game)
 top = outcomes[0]
 
 st.caption(
-    f"{batch['preset']} payoffs · {b_states} states, {b_signals} signals, {priors_text(b_priors)} · "
+    f"{batch['preset']} payoffs{' with signal costs' if batch['game'].has_costs else ''} · {b_states} states, {b_signals} signals, {priors_text(b_priors)} · "
     f"{b_runs:,} runs × {b_rounds:,} rounds · {b_balls:g} starting balls · seed {b_seed} · "
     f"took {batch['seconds']:.1f} s"
 )
@@ -175,13 +184,22 @@ if not lewis:
     deceptive_runs = int((batch["deception"] >= DECEPTION_MIN).sum())
     d1, d2, d3 = st.columns(3)
     d1.metric("Sender's average payoff", f"{batch['E_sender'].mean():.2f}",
-              help="Expected payoff per round after the last round, averaged over runs.")
+              help="Expected payoff per round after the last round, minus signal costs, "
+                   "averaged over runs.")
+    if game.has_costs:
+        d1.caption(f"After paying {batch['cost'].mean():.2f} per round in signal costs")
     d2.metric("Receiver's average payoff", f"{batch['E'][-1].mean():.2f}",
               help="Expected payoff per round after the last round, averaged over runs.")
     d3.metric("Runs using deception", f"{deceptive_runs / b_runs:.1%}",
               help=f"Runs where at least {DECEPTION_MIN:.0%} of rounds involve a deceptive signal "
                    "(misleading, and good for the sender at the receiver's expense).")
     d3.caption(f"Average share of deceptive rounds: {batch['deception'].mean():.0%}")
+
+if lewis and game.has_costs:
+    st.metric("Average cost paid", f"{batch['cost'].mean():.2f}",
+              help="Signal cost the sender pays per round after the last round, averaged over runs.")
+if game.has_costs:
+    st.caption(cost_note(game))
 
 if lewis and equal and b_states == 2 and b_signals == 2:
     stuck = int((labels != SIGNALING_SYSTEM).sum())

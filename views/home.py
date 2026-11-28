@@ -109,10 +109,29 @@ expense.
 """
 )
 
+st.subheader("Costly signals")
+st.markdown(
+    """
+Both pages have a **signal costs** table: what the sender pays to send each
+signal in each state. Costs can depend on the state.
+
+- **Handicap** preset (2 states): the sender always wants act 2, but the
+  receiver only wants it in state 2. Signal B costs 1.2 in state 1 (more than
+  act 2 is worth) and 0.2 in state 2. Only a high-quality sender can afford B,
+  so B can become an honest signal. Without the costs, the signal carries no
+  information.
+- In any other game, enter costs to see whether learning steers around an
+  expensive signal.
+
+Urn learning cannot add a negative number of balls, so with costs the sender
+adds *payoff − cost + the largest cost*. This keeps the better choice better,
+but narrows the gap, so learning is slower.
+"""
+)
+
 with st.expander("Coming later"):
     st.markdown(
         """
-- Costly signals
 - Inventing new signals
 - A population version
 """
