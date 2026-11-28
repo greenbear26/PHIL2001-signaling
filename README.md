@@ -13,6 +13,9 @@ The app has three pages:
 Both simulation pages support unequal state probabilities, conflicting interests
 (with a deception check), and costly signals.
 
+### Cloud page
+This page is hosted with Streamlit Community Cloud [here](https://phil2001-signaling-simulation.streamlit.app/). If the app is down, click the button to restart it and it will pop up in a few seconds.
+
 ## Run it locally
 
 Requires Python 3.10 or newer (developed on 3.13).
