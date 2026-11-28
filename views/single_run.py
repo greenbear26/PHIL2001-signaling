@@ -41,6 +41,7 @@ from signaling.ui import (
     rolling_mean,
     signal_label,
     state_label,
+    signals_control,
     states_control,
     unequal_note,
     urn_row_html,
@@ -70,7 +71,7 @@ with st.sidebar:
     st.header("Setup")
     preset = payoff_preset_select()
     n_states = states_control(preset, default=2)
-    n_signals = st.slider("Signals", 2, MAX_N, 2)
+    n_signals = signals_control(preset, default=2)
     priors = prior_sliders(n_states)
     n_rounds = st.select_slider("Rounds", ROUND_CHOICES, value=5_000)
     balls = st.number_input(

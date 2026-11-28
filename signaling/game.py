@@ -131,6 +131,12 @@ PAYOFF_PRESETS = {
 }
 
 
+# Presets that only make sense with a set number of signals. In the handicap
+# game an extra, free signal would let a low-quality sender hide, so it is
+# fixed at two: one free signal and one costly one.
+PRESET_SIGNALS = {"Handicap": 2}
+
+
 def _handicap_costs(n_states: int, n_signals: int) -> np.ndarray:
     """Signal B costs more than act 2 is worth in state 1, and little in state 2."""
     cost = np.zeros((n_states, n_signals))

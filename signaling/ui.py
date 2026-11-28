@@ -94,6 +94,19 @@ def states_control(preset: str, default: int) -> int:
     return st.slider("States (and acts)", 2, MAX_N, default)
 
 
+def signals_control(preset: str, default: int) -> int:
+    """Signals slider, or a fixed number when the payoff preset needs one."""
+    import streamlit as st
+
+    from .game import PRESET_SIGNALS
+
+    fixed = PRESET_SIGNALS.get(preset)
+    if fixed is not None:
+        st.caption(f"Signals: **{fixed}**, set by the {preset.lower()} payoffs")
+        return fixed
+    return st.slider("Signals", 2, MAX_N, default)
+
+
 def payoff_tables(preset: str, n_states: int) -> tuple[np.ndarray, np.ndarray, str]:
     """Show editable payoff tables, filled in from the chosen preset.
 

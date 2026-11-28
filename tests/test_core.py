@@ -360,3 +360,9 @@ def test_expected_cost_and_net_payoff():
 def test_negative_cost_rejected():
     with pytest.raises(ValueError):
         payoff_game(np.eye(2), np.eye(2), signal_cost=-np.ones((2, 2)))
+
+
+def test_handicap_fixes_two_signals():
+    from signaling.game import PRESET_SIGNALS
+
+    assert PRESET_SIGNALS == {"Handicap": 2}

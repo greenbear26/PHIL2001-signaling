@@ -37,6 +37,7 @@ from signaling.ui import (
     prior_sliders,
     priors_equal,
     priors_text,
+    signals_control,
     states_control,
     unequal_note,
 )
@@ -69,7 +70,7 @@ with st.sidebar:
     st.header("Setup")
     preset = payoff_preset_select()
     n_states = states_control(preset, default=3)
-    n_signals = st.slider("Signals", 2, MAX_N, 3)
+    n_signals = signals_control(preset, default=3)
     priors = tuple(float(p) for p in prior_sliders(n_states))
     n_runs = st.select_slider("Independent runs", RUN_CHOICES, value=1_000)
     n_rounds = st.select_slider("Rounds per run", ROUND_CHOICES, value=20_000)
