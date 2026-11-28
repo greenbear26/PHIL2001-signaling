@@ -96,21 +96,21 @@ def test_levels_with_enough_signals_match_old_cutoffs():
 def test_fewer_signals_than_states():
     g = lewis_game(4, n_signals=2)
     np.testing.assert_allclose(outcome_levels(g), [0.25, 0.5])
-    assert best_label(g) == "Best possible (2 signals)"
-    assert outcome_names(g) == ["Best possible (2 signals)", TOTAL_POOLING]
+    assert best_label(g) == "Best possible"
+    assert outcome_names(g) == ["Best possible", TOTAL_POOLING]
     # states {0,1} -> signal 0 -> act 0, states {2,3} -> signal 1 -> act 2: success 1/2
     sender = pure([0, 0, 1, 1], 2)
     receiver = pure([0, 2], 4)
     e = expected_payoff(sender, receiver, g)
     assert e == pytest.approx(0.5, abs=1e-6)
-    assert classify(e, g) == "Best possible (2 signals)"
+    assert classify(e, g) == "Best possible"
     assert classify(0.27, g) == TOTAL_POOLING
 
 
 def test_three_signals_for_four_states_has_partial_pooling():
     g = lewis_game(4, n_signals=3)
-    assert outcome_names(g) == ["Best possible (3 signals)", PARTIAL_POOLING, TOTAL_POOLING]
-    assert classify(0.75, g) == "Best possible (3 signals)"
+    assert outcome_names(g) == ["Best possible", PARTIAL_POOLING, TOTAL_POOLING]
+    assert classify(0.75, g) == "Best possible"
     assert classify(0.5, g) == PARTIAL_POOLING
 
 
@@ -223,3 +223,78 @@ def test_priors_helpers():
     assert not priors_equal([0.7, 0.3])
     assert priors_text([0.5, 0.5]) == "equally likely states"
     assert priors_text([0.7, 0.3]) == "state probabilities 70% / 30%"
+
+
+# --- conflicting interests and deception -----------------------------------
+
+from signaling.analysis import (  # noqa: E402
+    INFORMATIVE,
+    PARTLY_INFORMATIVE,
+    UNINFORMATIVE,
+    deception_table,
+    information_share,
+    label_names,
+    label_runs,
+)
+from signaling.game import PAYOFF_PRESETS, payoff_game  # noqa: E402
+
+
+def preset(name, n=None):
+    fixed, build = PAYOFF_PRESETS[name]
+    return payoff_game(*build(fixed or n))
+
+
+def test_presets_shapes_and_lewis_flag():
+    assert preset("Common interest", 3).is_lewis
+    pc = preset("Partial conflict")
+    assert pc.n_states == 3 and not pc.is_lewis
+    np.testing.assert_array_equal(pc.sender_payoff[0], [0, 1, 0])
+    np.testing.assert_array_equal(pc.receiver_payoff, np.eye(3))
+    tc = preset("Total conflict")
+    np.testing.assert_array_equal(tc.sender_payoff, [[0, 1], [1, 0]])
+
+
+def test_information_labels_for_conflict_games():
+    g = preset("Total conflict")
+    assert label_names(g) == [INFORMATIVE, PARTLY_INFORMATIVE, UNINFORMATIVE]
+    separating = pure([0, 1], 2)
+    pooling = pure([0, 0], 2)
+    recv = pure([0, 1], 2)
+    assert information_share(separating, g) == pytest.approx(1.0, abs=1e-6)
+    assert label_runs(separating, recv, g) == INFORMATIVE
+    assert label_runs(pooling, recv, g) == UNINFORMATIVE
+    half = np.array([[3.0, 1.0], [1.0, 3.0]])  # signals lean towards states
+    assert label_runs(half, recv, g) == PARTLY_INFORMATIVE
+
+
+def test_lewis_game_keeps_success_labels():
+    g = lewis_game(3)
+    assert label_names(g)[0] == SIGNALING_SYSTEM
+    assert label_runs(pure([0, 1, 2], 3), pure([0, 1, 2], 3), g) == SIGNALING_SYSTEM
+
+
+def test_no_deception_with_common_interest():
+    g = lewis_game(3)
+    sender = pure([1, 1, 2], 3)    # states 1 and 2 pool on signal B: misleading but not exploitative
+    receiver = pure([0, 0, 2], 3)
+    t = deception_table(sender, receiver, g)
+    assert t["misleading"][0, 1] and t["misleading"][1, 1]
+    assert not t["deceptive"].any()
+    assert t["rate"] == 0.0
+
+
+def test_partial_conflict_deception():
+    g = preset("Partial conflict")
+    # State 1 sends signal B, the signal state 2 uses; the receiver does act 2 on B.
+    sender = pure([1, 1, 2], 3)
+    receiver = pure([0, 1, 2], 3)  # A -> act 1 (unused), B -> act 2, C -> act 3
+    t = deception_table(sender, receiver, g)
+    assert t["deceptive"][0, 1]          # state 1 sending B is deceptive
+    assert not t["deceptive"][1, 1]      # state 2 sending B is honest about getting act 2
+    assert not t["deceptive"][2].any()
+    assert t["rate"] == pytest.approx(1 / 3, abs=1e-6)
+
+
+def test_payoff_game_rejects_negative():
+    with pytest.raises(ValueError):
+        payoff_game(-np.eye(2), np.eye(2))

@@ -59,7 +59,7 @@ closest to.
 With **fewer signals than states**, a full signaling system is impossible.
 With *m* signals the best the players can do is separate the states into *m*
 groups, which gives *m*/*n* success when the states are equally likely. That
-outcome is labelled **Best possible (*m* signals)**.
+outcome is labelled **Best possible**.
 """
 )
 
@@ -88,10 +88,29 @@ The two-state theorem only covers equally likely states.
 """
 )
 
+st.subheader("Conflicting interests and deception")
+st.markdown(
+    """
+Choose **Payoffs** in the sidebar to give the sender and receiver different
+interests:
+
+- **Partial conflict** (3 states): the sender agrees with the receiver, except
+  in state 1, where it wants act 2. The sender learns to send state 2's signal
+  in state 1.
+- **Total conflict** (2 states): the sender always wants the receiver to be wrong.
+- **Custom**: edit both payoff tables yourself.
+
+With conflict, "success" means different things to each player, so runs are
+labelled by how much **information** the signals carry instead. Following
+Skyrms (2010), a signal is **deceptive** when it is misleading (it raises the
+probability of a false state) *and* it benefits the sender at the receiver's
+expense.
+"""
+)
+
 with st.expander("Coming later"):
     st.markdown(
         """
-- Conflicting interests and deception
 - Costly signals
 - Inventing new signals
 - A population version

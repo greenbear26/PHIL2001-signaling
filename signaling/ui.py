@@ -17,6 +17,10 @@ OUTCOME_COLORS = {
     "Signaling": "#2a78d6",
     "Partial pooling": "#eb6834",
     "Total pooling": "#1baf7a",
+    # information-based labels for games with conflicting interests
+    "Informative": "#2a78d6",
+    "Partly informative": "#eb6834",
+    "Uninformative": "#1baf7a",
 }
 
 INK = "#0b0b0b"
@@ -61,6 +65,73 @@ def prior_sliders(n_states: int) -> np.ndarray:
     priors = weights / weights.sum()
     st.caption(" · ".join(f"{state_label(i)}: {p:.0%}" for i, p in enumerate(priors)))
     return priors
+
+
+PAYOFF_HELP = (
+    "Who gets paid for which act in which state. Common interest is the Lewis game. "
+    "With conflict, the sender sometimes wants the receiver to do the wrong act."
+)
+
+
+def payoff_preset_select() -> str:
+    import streamlit as st
+
+    from .game import CUSTOM, PAYOFF_PRESETS
+
+    return st.selectbox("Payoffs", [*PAYOFF_PRESETS, CUSTOM], help=PAYOFF_HELP)
+
+
+def states_control(preset: str, default: int) -> int:
+    """States slider, or a fixed number when the payoff preset needs one."""
+    import streamlit as st
+
+    from .game import PAYOFF_PRESETS
+
+    fixed = PAYOFF_PRESETS.get(preset, (None, None))[0]
+    if fixed is not None:
+        st.caption(f"States (and acts): **{fixed}**, set by the {preset.lower()} payoffs")
+        return fixed
+    return st.slider("States (and acts)", 2, MAX_N, default)
+
+
+def payoff_tables(preset: str, n_states: int) -> tuple[np.ndarray, np.ndarray]:
+    """Show the payoff tables (editable for Custom) and return (sender, receiver)."""
+    import streamlit as st
+
+    from .game import CUSTOM, PAYOFF_PRESETS, lewis_payoff
+
+    rows = [state_label(i) for i in range(n_states)]
+    cols = [act_label(i) for i in range(n_states)]
+    custom = preset == CUSTOM
+
+    with st.expander("Payoff tables", expanded=custom):
+        st.caption(
+            "Rows are states, columns are acts. Each number is how many balls that player "
+            "adds after that act in that state, so payoffs must be whole numbers from 0 to 5."
+            if custom else
+            "Rows are states, columns are acts. Choose **Custom** under Payoffs to edit."
+        )
+        c1, c2 = st.columns(2)
+        out = []
+        for col, who in zip((c1, c2), ("Sender", "Receiver")):
+            with col:
+                st.markdown(f"**{who}'s payoff**")
+                if custom:
+                    start = pd.DataFrame(lewis_payoff(n_states, n_states).astype(int), index=rows, columns=cols)
+                    edited = st.data_editor(
+                        start, key=f"custom_{who.lower()}_{n_states}", width="stretch",
+                        column_config={
+                            c: st.column_config.NumberColumn(c, min_value=0, max_value=5, step=1)
+                            for c in cols
+                        },
+                    )
+                    out.append(edited.fillna(0).to_numpy(dtype=float).clip(0, 5))
+                else:
+                    sender, receiver = PAYOFF_PRESETS[preset][1](n_states)
+                    table = sender if who == "Sender" else receiver
+                    st.dataframe(pd.DataFrame(table.astype(int), index=rows, columns=cols), width="stretch")
+                    out.append(table)
+    return out[0], out[1]
 
 
 def priors_equal(priors: np.ndarray | tuple) -> bool:

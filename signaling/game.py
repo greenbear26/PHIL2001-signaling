@@ -45,6 +45,80 @@ class Game:
     def common_interest(self) -> bool:
         return bool(np.array_equal(self.sender_payoff, self.receiver_payoff))
 
+    @property
+    def is_lewis(self) -> bool:
+        """Both players are paid 1 exactly when the act matches the state.
+
+        The success-based outcome labels (signaling, pooling) only make sense
+        for this payoff structure.
+        """
+        lewis = lewis_payoff(self.n_states, self.n_acts)
+        return bool(
+            np.array_equal(self.sender_payoff, lewis)
+            and np.array_equal(self.receiver_payoff, lewis)
+        )
+
+
+def lewis_payoff(n_states: int, n_acts: int) -> np.ndarray:
+    """1 when act index == state index, else 0."""
+    payoff = np.zeros((n_states, n_acts))
+    for s in range(min(n_states, n_acts)):
+        payoff[s, s] = 1.0
+    return payoff
+
+
+# Payoff presets: name -> (number of states it needs or None for any, builder).
+# Each builder takes the number of states and returns (sender, receiver) payoffs.
+def _common(n: int) -> tuple[np.ndarray, np.ndarray]:
+    return lewis_payoff(n, n), lewis_payoff(n, n)
+
+
+def _partial_conflict(n: int) -> tuple[np.ndarray, np.ndarray]:
+    """Receiver wants act = state. Sender agrees, except in state 1, where it wants act 2."""
+    receiver = lewis_payoff(n, n)
+    sender = receiver.copy()
+    sender[0] = 0.0
+    sender[0, 1] = 1.0
+    return sender, receiver
+
+
+def _total_conflict(n: int) -> tuple[np.ndarray, np.ndarray]:
+    """Receiver wants act = state; sender wants any other act."""
+    receiver = lewis_payoff(n, n)
+    return 1.0 - receiver, receiver
+
+
+PAYOFF_PRESETS = {
+    "Common interest": (None, _common),
+    "Partial conflict": (3, _partial_conflict),
+    "Total conflict": (2, _total_conflict),
+}
+CUSTOM = "Custom"
+
+
+def payoff_game(
+    sender_payoff: np.ndarray,
+    receiver_payoff: np.ndarray,
+    n_signals: int | None = None,
+    priors: np.ndarray | list[float] | None = None,
+) -> Game:
+    """A signaling game with any (non-negative) payoff tables, acts = columns."""
+    sender_payoff = np.asarray(sender_payoff, dtype=float)
+    receiver_payoff = np.asarray(receiver_payoff, dtype=float)
+    n_states, n_acts = receiver_payoff.shape
+    n_signals = n_states if n_signals is None else n_signals
+    if priors is None:
+        priors = np.full(n_states, 1.0 / n_states)
+    priors = np.asarray(priors, dtype=float)
+    return Game(
+        n_states=n_states,
+        n_signals=n_signals,
+        n_acts=n_acts,
+        priors=priors / priors.sum(),
+        sender_payoff=sender_payoff,
+        receiver_payoff=receiver_payoff,
+    )
+
 
 def lewis_game(
     n_states: int = 2,
@@ -60,9 +134,7 @@ def lewis_game(
     priors = np.asarray(priors, dtype=float)
     priors = priors / priors.sum()
 
-    payoff = np.zeros((n_states, n_acts))
-    for s in range(min(n_states, n_acts)):
-        payoff[s, s] = 1.0
+    payoff = lewis_payoff(n_states, n_acts)
 
     return Game(
         n_states=n_states,

@@ -120,3 +120,110 @@ def information_bits(sender_urns: np.ndarray, game: Game) -> np.ndarray:
     with np.errstate(invalid="ignore", divide="ignore"):
         terms = np.where(joint > 0, joint * np.log2(joint / (p_state * p_signal)), 0.0)
     return terms.sum(axis=(-2, -1))
+
+
+# --- information-based labels (games with conflicting interests) -------------
+
+INFORMATIVE = "Informative"
+PARTLY_INFORMATIVE = "Partly informative"
+UNINFORMATIVE = "Uninformative"
+INFO_HIGH = 0.9   # share of the maximum information needed to count as informative
+INFO_LOW = 0.1    # at or below this share, signals count as uninformative
+
+
+def max_information_bits(game: Game) -> float:
+    """Most information the signals could carry about the state.
+
+    This is the uncertainty about the state, capped at log2(signals) when
+    there are fewer signals than states.
+    """
+    p = game.priors[game.priors > 0]
+    entropy = float(-(p * np.log2(p)).sum())
+    return min(entropy, float(np.log2(game.n_signals)))
+
+
+def information_share(sender_urns: np.ndarray, game: Game) -> np.ndarray:
+    """Information in the signals as a share (0 to 1) of the maximum possible."""
+    top = max_information_bits(game)
+    if top <= 0:
+        return np.zeros(np.shape(sender_urns)[:-2])
+    return information_bits(sender_urns, game) / top
+
+
+def classify_information(share: np.ndarray | float) -> np.ndarray:
+    share = np.asarray(share)
+    return np.where(
+        share >= INFO_HIGH,
+        INFORMATIVE,
+        np.where(share > INFO_LOW, PARTLY_INFORMATIVE, UNINFORMATIVE),
+    )
+
+
+def label_names(game: Game) -> list[str]:
+    """Labels used for this game, best first: success-based for the Lewis game,
+    information-based for any other payoffs."""
+    if game.is_lewis:
+        return outcome_names(game)
+    return [INFORMATIVE, PARTLY_INFORMATIVE, UNINFORMATIVE]
+
+
+def label_runs(sender_urns: np.ndarray, receiver_urns: np.ndarray, game: Game) -> np.ndarray:
+    """Outcome label for each run (any leading axes), using the right scheme for the game."""
+    if game.is_lewis:
+        return classify(expected_payoff(sender_urns, receiver_urns, game), game)
+    return classify_information(information_share(sender_urns, game))
+
+
+# --- deception (Skyrms 2010, ch. 6) --------------------------------------------
+
+MISLEAD_TOL = 0.05   # a false state's probability must rise by this much
+PAYOFF_TOL = 1e-6
+
+
+def deception_table(sender_urns: np.ndarray, receiver_urns: np.ndarray, game: Game) -> dict:
+    """Which signals, sent in which states, are deceptive. Single run only.
+
+    Following Skyrms (2010), signal m sent in state s is deceptive when:
+      misleading: m raises the probability of some false state s' above its
+        prior (by at least MISLEAD_TOL), and
+      exploitative: the acts the receiver takes on m pay the sender more, and
+        the receiver less, than the act the receiver would choose if it knew
+        the true state.
+
+    Returns arrays of shape (S, M): use (P(m | s)), misleading, sender_gain,
+    receiver_loss, deceptive. Also "rate": the chance that a round involves a
+    deceptive signal.
+    """
+    P = strategies(sender_urns)                       # (S, M)
+    Q = strategies(receiver_urns)                     # (M, A)
+    post = signal_meaning(sender_urns, game)          # (M, S)
+
+    S = game.n_states
+    misleading = np.zeros((S, game.n_signals), dtype=bool)
+    for s in range(S):
+        others = [x for x in range(S) if x != s]
+        misleading[s] = (post[:, others] - game.priors[others] >= MISLEAD_TOL).any(axis=1)
+
+    # The act the receiver would pick knowing the state (ties: the one best for the sender).
+    best_act = np.empty(S, dtype=int)
+    for s in range(S):
+        row = game.receiver_payoff[s]
+        candidates = np.flatnonzero(np.isclose(row, row.max()))
+        best_act[s] = candidates[np.argmax(game.sender_payoff[s, candidates])]
+
+    sender_on = Q @ game.sender_payoff.T              # (M, S): sender's expected payoff for m in s
+    receiver_on = Q @ game.receiver_payoff.T          # (M, S)
+    idx = np.arange(S)
+    sender_gain = sender_on.T - game.sender_payoff[idx, best_act][:, None]      # (S, M)
+    receiver_loss = game.receiver_payoff[idx, best_act][:, None] - receiver_on.T
+
+    deceptive = misleading & (sender_gain > PAYOFF_TOL) & (receiver_loss > PAYOFF_TOL)
+    rate = float((game.priors[:, None] * P * deceptive).sum())
+    return {
+        "use": P,
+        "misleading": misleading,
+        "sender_gain": sender_gain,
+        "receiver_loss": receiver_loss,
+        "deceptive": deceptive,
+        "rate": rate,
+    }
